@@ -85,6 +85,11 @@
   min-height: 0;
   height: calc(100dvh - 128px);
   min-height: 640px;
+
+  // Valid input has nothing to explain: give the editor the room instead of an empty panel.
+  &.fixes-compact {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
 }
 
 .input-panel {
@@ -181,6 +186,10 @@
       'output';
     height: auto;
     min-height: 0;
+
+    &.fixes-compact {
+      grid-template-rows: auto;
+    }
   }
 
   .input-panel {

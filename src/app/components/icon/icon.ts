@@ -20,7 +20,9 @@ export type IconName =
   | 'x'
   | 'alert'
   | 'code'
-  | 'sparkles';
+  | 'sparkles'
+  | 'collapse'
+  | 'expand';
 
 /** Hand-drawn 24×24 stroke icons, so the app needs no icon font or CDN. */
 @Component({
@@ -99,6 +101,12 @@ export type IconName =
         }
         @case ('sparkles') {
           <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 17v4M17 19h4" />
+        }
+        @case ('collapse') {
+          <path d="m7 20 5-5 5 5M7 4l5 5 5-5" />
+        }
+        @case ('expand') {
+          <path d="m7 15 5 5 5-5M7 9l5-5 5 5" />
         }
       }
     </svg>

@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, model } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import {
   TARGETS,
+  escapeHtml,
+  findFoldRanges,
   generateFromShape,
   highlightCode,
   type HighlightLanguage,
@@ -17,6 +19,8 @@ export type OutputTab = 'json' | TargetLanguage;
 
 /** Only this much text is rendered (with highlighting); copy/download always use everything. */
 const PREVIEW_LIMIT = 200_000;
+
+const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
 const LANGUAGE: Record<OutputTab, HighlightLanguage> = {
   json: 'json',
@@ -69,11 +73,56 @@ export class OutputPanel {
 
   protected readonly truncated = computed(() => this.text().length > PREVIEW_LIMIT);
 
-  protected readonly html = computed<SafeHtml>(() => {
+  private readonly preview = computed(() => {
     const text = this.text();
-    const preview = text.length > PREVIEW_LIMIT ? text.slice(0, PREVIEW_LIMIT) : text;
-    // Safe: highlightCode HTML-escapes all text and only adds <span class="tok-*"> wrappers.
-    return this.sanitizer.bypassSecurityTrustHtml(highlightCode(preview, LANGUAGE[this.tab()]));
+    return text.length > PREVIEW_LIMIT ? text.slice(0, PREVIEW_LIMIT) : text;
+  });
+
+  /** Highlighted lines; strings and comments never span lines in formatted output. */
+  private readonly lines = computed(() => {
+    const language = LANGUAGE[this.tab()];
+    return this.preview()
+      .split('\n')
+      .map((line) => highlightCode(line, language));
+  });
+
+  /** First line → last line of every foldable block. */
+  protected readonly folds = computed(() => findFoldRanges(this.preview()));
+
+  /** Lines whose block is collapsed. Resets whenever the output changes. */
+  protected readonly collapsed = linkedSignal<ReadonlySet<number>>(() => {
+    this.preview();
+    return new Set<number>();
+  });
+
+  protected readonly gutterDigits = computed(() => String(this.lines().length).length);
+
+  protected readonly html = computed<SafeHtml>(() => {
+    const lines = this.lines();
+    const folds = this.folds();
+    const collapsed = this.collapsed();
+    let out = '';
+    for (let i = 0; i < lines.length; i++) {
+      const end = folds.get(i);
+      const closed = end !== undefined && collapsed.has(i);
+      const toggle =
+        end === undefined
+          ? '<span class="fold-pad"></span>'
+          : `<button type="button" class="fold${closed ? ' closed' : ''}" data-fold="${i}" tabindex="-1"` +
+            ` aria-expanded="${!closed}" aria-label="${closed ? 'Expand' : 'Collapse'} line ${i + 1}">${CHEVRON}</button>`;
+      let body = lines[i];
+      if (closed) {
+        const hidden = end - i - 1;
+        body +=
+          `<button type="button" class="fold-dots" data-fold="${i}" tabindex="-1" title="Expand">` +
+          `${escapeHtml(`… ${hidden.toLocaleString()} line${hidden === 1 ? '' : 's'}`)}</button>` +
+          lines[end].replace(/^\s+/, '');
+      }
+      out += `<div class="ln"><span class="gutter"><span class="num">${i + 1}</span>${toggle}</span><span class="src">${body}</span></div>`;
+      if (closed) i = end;
+    }
+    // Safe: highlightCode HTML-escapes all text; the rest is fixed markup with numeric attributes.
+    return this.sanitizer.bypassSecurityTrustHtml(out);
   });
 
   protected readonly size = computed(() => formatBytes(new Blob([this.text()]).size));
@@ -94,6 +143,24 @@ export class OutputPanel {
         return `${kebab(root)}.schema.json`;
     }
   });
+
+  protected onCodeClick(event: MouseEvent): void {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-fold]');
+    if (!target) return;
+    const line = Number(target.dataset['fold']);
+    const next = new Set(this.collapsed());
+    if (!next.delete(line)) next.add(line);
+    this.collapsed.set(next);
+  }
+
+  /** Folds every block except the outermost one, so the top-level keys stay visible. */
+  protected collapseAll(): void {
+    this.collapsed.set(new Set([...this.folds().keys()].filter((line) => line > 0)));
+  }
+
+  protected expandAll(): void {
+    this.collapsed.set(new Set());
+  }
 
   protected onIndentChange(event: Event): void {
     const raw = (event.target as HTMLSelectElement).value;

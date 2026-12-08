@@ -50,6 +50,16 @@
     }
   }
   <span class="spacer"></span>
+  @if (folds().size) {
+    <span class="fold-actions">
+      <button type="button" class="btn btn-ghost" (click)="collapseAll()" title="Collapse every nested block">
+        <app-icon name="collapse" /><span class="hide-md">Collapse all</span>
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="expandAll()" [disabled]="!collapsed().size" title="Expand every block">
+        <app-icon name="expand" /><span class="hide-md">Expand all</span>
+      </button>
+    </span>
+  }
   @if (tab() !== 'csharp') {
     <span class="muted small hide-sm">{{ size() }}</span>
   }
@@ -63,7 +73,13 @@
 
 <div class="code-wrap" [class.dim]="busy()">
   @if (text()) {
-    <pre class="code" tabindex="0" [attr.aria-label]="'Output: ' + tab()"><code [innerHTML]="html()"></code></pre>
+    <pre
+      class="code"
+      tabindex="0"
+      [attr.aria-label]="'Output: ' + tab()"
+      [style.--gutter-digits]="gutterDigits()"
+      (click)="onCodeClick($event)"
+    ><code [innerHTML]="html()"></code></pre>
   } @else {
     <div class="placeholder muted">The repaired JSON and generated models will appear here.</div>
   }

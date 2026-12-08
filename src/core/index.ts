@@ -10,3 +10,4 @@ export * from './generators/index';
 export * from './share/codec';
 export * from './examples';
 export * from './highlight/highlight';
+export * from './highlight/fold';
